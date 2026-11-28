@@ -5,6 +5,17 @@ const parametros = new URLSearchParams(window.location.search);
 const idMotor = parametros.get("id");
 
 let idEndereco = null;
+let horas = Number(document.getElementById("slct-periodo").value);
+
+let grafico = null;
+
+const rotuloCurto = { 1: "1h", 6: "6h", 24: "24h", 168: "7 dias" };
+const rotuloLongo = {
+  1: "última 1h",
+  6: "últimas 6h",
+  24: "últimas 24h",
+  168: "últimos 7 dias",
+};
 
 function buscarMotor() {
   fetch("/dashboard/motor/" + idUsuario + "/" + idMotor, { cache: "no-store" })
@@ -140,14 +151,311 @@ function buscarMotoresDaUnidade() {
     });
 }
 
+function mostrarRotulosPeriodo() {
+  let rotulos = document.querySelectorAll(".rotulo-periodo");
+  for (let i = 0; i < rotulos.length; i++) {
+    rotulos[i].textContent = rotuloCurto[horas];
+  }
+  document.getElementById("titulo-grafico").textContent =
+    "Temperatura · " + rotuloLongo[horas];
+}
+
+function buscarKpisMotor() {
+  fetch("/dashboard/kpis-motor/" + idUsuario + "/" + idMotor + "/" + horas, {
+    cache: "no-store",
+  })
+    .then(function (resposta) {
+      if (resposta.ok) {
+        resposta.json().then(function (dados) {
+          mostrarKpisMotor(dados[0]);
+        });
+      } else {
+        mostrarErro(
+          "Não foi possível buscar os indicadores do motor. Tentando de novo em instantes...",
+        );
+      }
+    })
+    .catch(function (erro) {
+      console.error("Erro ao buscar os KPIs do motor:", erro);
+    });
+}
+
+function textoFaixa(temperatura) {
+  if (temperatura > LIMITE_EMERGENCIA) {
+    return (
+      formatarTemp(temperatura - LIMITE_EMERGENCIA) +
+      " acima do limite (" +
+      LIMITE_EMERGENCIA +
+      " °C)"
+    );
+  }
+  if (temperatura >= LIMITE_AVISO) {
+    return (
+      "em faixa de aviso, " +
+      formatarTemp(LIMITE_EMERGENCIA - temperatura) +
+      " abaixo do limite"
+    );
+  }
+  return "dentro da faixa normal (< " + LIMITE_AVISO + " °C)";
+}
+
+function mostrarKpisMotor(kpi) {
+  let totalLeituras = kpi.totalLeituras;
+  let avisos = kpi.avisos;
+  let emergencias = kpi.emergencias;
+  let alertas = avisos + emergencias;
+
+  let kpiMax = document.getElementById("kpi-max");
+  let kpiMedia = document.getElementById("kpi-media");
+
+  if (kpi.maxima == null) {
+    kpiMax.textContent = "--";
+    kpiMax.className = "texto-sem-leitura";
+    document.getElementById("kpi-max-detalhe").textContent =
+      "Nenhuma leitura no período";
+    moverMarcador("kpi-max-marcador", null);
+
+    kpiMedia.textContent = "--";
+    kpiMedia.className = "texto-sem-leitura";
+    document.getElementById("kpi-media-detalhe").textContent =
+      "Nenhuma leitura no período";
+    moverMarcador("kpi-media-marcador", null);
+  } else {
+    let maxima = Number(kpi.maxima);
+    kpiMax.textContent = formatarTemp(maxima);
+    kpiMax.className = "texto-" + classificar(maxima);
+    document.getElementById("kpi-max-detalhe").textContent = textoFaixa(maxima);
+    moverMarcador("kpi-max-marcador", maxima);
+
+    let media = Number(kpi.media);
+    kpiMedia.textContent = formatarTemp(media);
+    kpiMedia.className = "texto-" + classificar(media);
+    document.getElementById("kpi-media-detalhe").textContent =
+      "Calculada em " + totalLeituras + " leituras";
+    moverMarcador("kpi-media-marcador", media);
+  }
+
+  document.getElementById("kpi-alertas").textContent = alertas;
+  document.getElementById("kpi-alertas-detalhe").textContent =
+    emergencias + " emergência · " + avisos + " aviso";
+  document.getElementById("kpi-alertas-comparacao").textContent = "";
+
+  let porcentagem = 0;
+  if (totalLeituras > 0) {
+    porcentagem = Math.round((alertas / totalLeituras) * 100);
+  }
+  let kpiRisco = document.getElementById("kpi-risco");
+  kpiRisco.textContent = porcentagem + "%";
+  if (alertas == 0) {
+    kpiRisco.className = "texto-normal";
+  } else if (porcentagem <= META_RISCO) {
+    kpiRisco.className = "texto-aviso";
+  } else {
+    kpiRisco.className = "texto-emergencia";
+  }
+  document.getElementById("kpi-risco-detalhe").textContent =
+    alertas + " de " + totalLeituras + " leituras ≥ 80 °C";
+  document.getElementById("kpi-risco-barra").style.width = porcentagem + "%";
+}
+
+function corDaVariavel(nome) {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(nome)
+    .trim();
+}
+
+function buscarGrafico() {
+  fetch("/dashboard/grafico/" + idUsuario + "/" + idMotor + "/" + horas, {
+    cache: "no-store",
+  })
+    .then(function (resposta) {
+      if (resposta.ok) {
+        resposta.json().then(function (dados) {
+          desenharGrafico(dados);
+        });
+      } else {
+        mostrarErro(
+          "Não foi possível buscar os dados do gráfico. Tentando de novo em instantes...",
+        );
+      }
+    })
+    .catch(function (erro) {
+      console.error("Erro ao buscar o gráfico:", erro);
+    });
+}
+
+function desenharGrafico(dados) {
+  let labels = [];
+  let data = [];
+  let coresPontos = [];
+  let raiosPontos = [];
+
+  for (let i = 0; i < dados.length; i++) {
+    let temperatura = Number(dados[i].temperatura);
+    labels.push(dados[i].horario);
+    data.push(temperatura);
+
+    let faixa = classificar(temperatura);
+    if (faixa == "normal") {
+      coresPontos.push("#34507a");
+      raiosPontos.push(2);
+    } else {
+      coresPontos.push(corDaVariavel("--forte-" + faixa));
+      raiosPontos.push(6);
+    }
+  }
+
+  if (grafico != null) {
+    grafico.destroy();
+  }
+
+  let vazio = document.getElementById("grafico-vazio");
+  if (dados.length == 0) {
+    vazio.style.display = "flex";
+  } else {
+    vazio.style.display = "none";
+  }
+
+  grafico = new Chart(document.getElementById("grafico-temperatura"), {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: "Temperatura (°C)",
+          data: data,
+          borderColor: "#34507a",
+          borderWidth: 2,
+          tension: 0.3,
+          pointBackgroundColor: coresPontos,
+          pointBorderColor: coresPontos,
+          pointRadius: raiosPontos,
+        },
+      ],
+    },
+    options: {
+      maintainAspectRatio: false,
+      animation: false,
+      scales: {
+        y: {
+          beginAtZero: false,
+          min: ESCALA_MIN,
+          max: ESCALA_MAX,
+          title: { display: true, text: "°C" },
+        },
+      },
+      plugins: {
+        legend: { display: false },
+        annotation: {
+          annotations: {
+            faixaNormal: {
+              type: "box",
+              yMin: ESCALA_MIN,
+              yMax: LIMITE_AVISO,
+              backgroundColor: corDaVariavel("--claro-normal"),
+              borderWidth: 0,
+              drawTime: "beforeDatasetsDraw",
+            },
+            faixaAviso: {
+              type: "box",
+              yMin: LIMITE_AVISO,
+              yMax: LIMITE_EMERGENCIA,
+              backgroundColor: corDaVariavel("--claro-aviso"),
+              borderWidth: 0,
+              drawTime: "beforeDatasetsDraw",
+            },
+            faixaEmergencia: {
+              type: "box",
+              yMin: LIMITE_EMERGENCIA,
+              yMax: ESCALA_MAX,
+              backgroundColor: corDaVariavel("--claro-emergencia"),
+              borderWidth: 0,
+              drawTime: "beforeDatasetsDraw",
+            },
+            linhaAviso: {
+              type: "line",
+              yMin: LIMITE_AVISO,
+              yMax: LIMITE_AVISO,
+              borderColor: corDaVariavel("--forte-aviso"),
+              borderWidth: 1,
+              borderDash: [6, 4],
+            },
+            linhaEmergencia: {
+              type: "line",
+              yMin: LIMITE_EMERGENCIA,
+              yMax: LIMITE_EMERGENCIA,
+              borderColor: corDaVariavel("--forte-emergencia"),
+              borderWidth: 1,
+              borderDash: [6, 4],
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+function buscarAlertas() {
+  fetch("/dashboard/alertas/" + idUsuario + "/" + idMotor + "/" + horas, {
+    cache: "no-store",
+  })
+    .then(function (resposta) {
+      if (resposta.ok) {
+        resposta.json().then(function (dados) {
+          mostrarAlertas(dados);
+        });
+      } else {
+        mostrarErro(
+          "Não foi possível buscar os alertas. Tentando de novo em instantes...",
+        );
+      }
+    })
+    .catch(function (erro) {
+      console.error("Erro ao buscar os alertas:", erro);
+    });
+}
+
+function mostrarAlertas(dados) {
+  let lista = document.getElementById("lista-alertas");
+
+  if (dados.length == 0) {
+    lista.innerHTML =
+      '<li><p class="vazio">Nenhum alerta neste período.</p></li>';
+    return;
+  }
+
+  let html = "";
+  for (let i = 0; i < dados.length; i++) {
+    let situacao = converterSituacao(dados[i].situacao);
+    let temperatura = Number(dados[i].temperatura);
+    html += `<li><div class="item">
+                <span class="etiqueta ${situacao}">${nomeFaixa[situacao]}</span>
+                <span class="item-temp texto-${situacao}">${formatarTemp(temperatura)}</span>
+                <span class="item-hora">${dados[i].horario}</span>
+             </div></li>`;
+  }
+  lista.innerHTML = html;
+}
+
 function atualizarTela() {
   buscarMotor();
+  buscarKpisMotor();
+  buscarGrafico();
+  buscarAlertas();
 }
 
 document.getElementById("slct-motor").addEventListener("change", function () {
   window.location =
     "motor.html?id=" + document.getElementById("slct-motor").value;
 });
+
+document.getElementById("slct-periodo").addEventListener("change", function () {
+  horas = Number(document.getElementById("slct-periodo").value);
+  mostrarRotulosPeriodo();
+  atualizarTela();
+});
+
+mostrarRotulosPeriodo();
 
 if (idMotor == null) {
   mostrarErro(
