@@ -18,25 +18,34 @@ const HABILITAR_OPERACAO_INSERIR = true;
 // false: lê os dados reais do Arduino pela porta serial
 const HABILITAR_SENSORES_SIMULADOS = true;
 
-const ACRESCIMO_POR_SENSOR = 60;
+// sensor do motor que tem o Arduino de verdade (motor 1 = sensor 1).
+// Os outros motores ativos recebem temperaturas simuladas.
+const SENSOR_DO_ARDUINO = 1;
 
 // faixas usadas nos KPIs (as mesmas do dashboard)
 const LIMITE_AVISO = 80;
 const LIMITE_EMERGENCIA = 90.01;
 
 // pool único, compartilhado pela leitura serial E pelo servidor (KPIs)
+// host e porta vêm do .env; se não estiverem lá, usa o servidor de antes
 const poolBancoDados = mysql.createPool({
-    host: '10.18.32.245',
+    host: process.env.DB_HOST || '10.18.32.245',
     user: user,
     password: senha,
     database: 'maqtemp',
-    port: 3307
+    port: process.env.DB_PORT || 3307
 }).promise();
 
 const classificarTemperatura = (t) => {
     if (t < 80) return 'Normal';
     if (t <= 90) return 'Atenção';
     return 'Alerta';
+};
+
+// cada sensor simulado tem uma temperatura "base" fixa, para o mesmo motor ficar parecido entre as leituras
+const temperaturaBase = (idSensor) => {
+    if (idSensor % 20 == 0) return 91;     // 1 em cada 20 motores fica perto de 91 °C (emergência)
+    return 60 + (idSensor * 37) % 25;      // os outros ficam entre 60 e 84 °C (normal ou aviso)
 };
 
 // função para comunicação serial
@@ -58,22 +67,30 @@ const serial = async (valoresLm35, ValoresLm35Espelhados) => {
             ValoresLm35Espelhados.push(lm35Espelhado);
 
             if (HABILITAR_OPERACAO_INSERIR) {
-                const [linhas] = await poolBancoDados.execute(
-                    `SELECT COUNT(idSensor) AS total FROM sensores`
+                // sensores de todos os motores ativos
+                const [sensores] = await poolBancoDados.execute(
+                    `SELECT fkSensor FROM motores WHERE statuss = 'Ativo' AND fkSensor IS NOT NULL ORDER BY fkSensor`
                 );
-                // no contexto real você usaria o select com where para pegar o sensor daquele usuário
-                const total = linhas[0].total;
 
-                for (let contador = 1; contador <= total-2; contador++) {
-                    const temperatura = lm35 + (contador - 1) * ACRESCIMO_POR_SENSOR;
-                    const situacao = classificarTemperatura(temperatura);
-
-                    await poolBancoDados.execute(
-                        'INSERT INTO metricas (fkSensor,temperatura,situacao) VALUES (?,?,?)',
-                        [contador, temperatura, situacao]
-                    );
-                    console.log(`Sensor ${contador} | ${temperatura.toFixed(2)} ºC | ${situacao}`);
+                const linhas = [];
+                for (let i = 0; i < sensores.length; i++) {
+                    const idSensor = sensores[i].fkSensor;
+                    let temperatura;
+                    if (idSensor == SENSOR_DO_ARDUINO) {
+                        temperatura = lm35; // leitura que chegou (Arduino real ou simulador)
+                    } else {
+                        const variacao = Math.random() * 4 - 2; // entre -2 e +2 °C
+                        temperatura = Number((temperaturaBase(idSensor) + variacao).toFixed(2));
+                    }
+                    linhas.push([idSensor, temperatura, classificarTemperatura(temperatura)]);
                 }
+
+                // query (e não execute) aceita o vetor de linhas inteiro: um INSERT só para todos os motores
+                await poolBancoDados.query(
+                    'INSERT INTO metricas (fkSensor, temperatura, situacao) VALUES ?',
+                    [linhas]
+                );
+                console.log(`Sensor ${SENSOR_DO_ARDUINO}: ${lm35} ºC | ${linhas.length} leituras gravadas`);
             }
         } catch (erro) {
             // sem isso, um erro de banco derruba o Node inteiro
