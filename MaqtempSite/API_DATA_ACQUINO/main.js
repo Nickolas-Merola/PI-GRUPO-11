@@ -29,11 +29,12 @@ const LIMITE_EMERGENCIA = 90.01;
 // pool único, compartilhado pela leitura serial E pelo servidor (KPIs)
 // host e porta vêm do .env; se não estiverem lá, usa o servidor de antes
 const poolBancoDados = mysql.createPool({
-    host: process.env.DB_HOST || '10.18.32.245',
+    host: process.env.DB_HOST,
     user: user,
     password: senha,
     database: 'maqtemp',
-    port: process.env.DB_PORT || 3307
+    port: Number(process.env.DB_PORT),
+    connectTimeout: 5000
 }).promise();
 
 const classificarTemperatura = (t) => {
