@@ -8,6 +8,7 @@ let idEndereco = null;
 let horas = Number(document.getElementById("slct-periodo").value);
 
 let grafico = null;
+const MAXIMO_PONTOS = 10;
 
 const rotuloCurto = { 1: "1h", 6: "6h", 24: "24h", 168: "7 dias" };
 const rotuloLongo = {
@@ -284,52 +285,38 @@ function buscarGrafico() {
     });
 }
 
-function desenharGrafico(dados) {
-  let labels = [];
-  let data = [];
-  let coresPontos = [];
-  let raiosPontos = [];
-
-  for (let i = 0; i < dados.length; i++) {
-    let temperatura = Number(dados[i].temperatura);
-    labels.push(dados[i].horario);
-    data.push(temperatura);
-
-    let faixa = classificar(temperatura);
-    if (faixa == "normal") {
-      coresPontos.push("#34507a");
-      raiosPontos.push(2);
-    } else {
-      coresPontos.push(corDaVariavel("--forte-" + faixa));
-      raiosPontos.push(6);
-    }
+function corDoPonto(temperatura) {
+  if (classificar(temperatura) == "normal") {
+    return "#34507a";
   }
+  return corDaVariavel("--forte-" + classificar(temperatura));
+}
 
-  if (grafico != null) {
-    grafico.destroy();
+function raioDoPonto(temperatura) {
+  if (classificar(temperatura) == "normal") {
+    return 2;
   }
+  return 6;
+}
 
-  let vazio = document.getElementById("grafico-vazio");
-  if (dados.length == 0) {
-    vazio.style.display = "flex";
-  } else {
-    vazio.style.display = "none";
-  }
+function criarGrafico() {
+  let cores = [];
+  let raios = [];
 
   grafico = new Chart(document.getElementById("grafico-temperatura"), {
     type: "line",
     data: {
-      labels: labels,
+      labels: [],
       datasets: [
         {
           label: "Temperatura (°C)",
-          data: data,
+          data: [],
           borderColor: "#34507a",
           borderWidth: 2,
           tension: 0.3,
-          pointBackgroundColor: coresPontos,
-          pointBorderColor: coresPontos,
-          pointRadius: raiosPontos,
+          pointBackgroundColor: cores,
+          pointBorderColor: cores,
+          pointRadius: raios,
         },
       ],
     },
@@ -395,6 +382,74 @@ function desenharGrafico(dados) {
   });
 }
 
+function limparGrafico() {
+  if (grafico != null) {
+    grafico.destroy();
+    grafico = null;
+  }
+}
+
+function desenharGrafico(dados) {
+  let vazio = document.getElementById("grafico-vazio");
+  if (dados.length == 0) {
+    vazio.style.display = "flex";
+  } else {
+    vazio.style.display = "none";
+  }
+
+  if (grafico == null) {
+    criarGrafico();
+  }
+
+  let labels = grafico.data.labels;
+  let temperaturas = grafico.data.datasets[0].data;
+  let cores = grafico.data.datasets[0].pointBackgroundColor;
+  let raios = grafico.data.datasets[0].pointRadius;
+
+  let posicaoUltimo = -1;
+  if (labels.length > 0) {
+    for (let i = 0; i < dados.length; i++) {
+      if (dados[i].horario == labels[labels.length - 1]) {
+        posicaoUltimo = i;
+      }
+    }
+  }
+
+  let inicio = 0;
+  if (posicaoUltimo == -1) {
+    labels.length = 0;
+    temperaturas.length = 0;
+    cores.length = 0;
+    raios.length = 0;
+    if (dados.length > MAXIMO_PONTOS) {
+      inicio = dados.length - MAXIMO_PONTOS;
+    }
+  } else {
+    let temperatura = Number(dados[posicaoUltimo].temperatura);
+    temperaturas[temperaturas.length - 1] = temperatura;
+    cores[cores.length - 1] = corDoPonto(temperatura);
+    raios[raios.length - 1] = raioDoPonto(temperatura);
+    inicio = posicaoUltimo + 1;
+  }
+
+  for (let i = inicio; i < dados.length; i++) {
+    if (labels.length == MAXIMO_PONTOS) {
+      labels.shift();
+      temperaturas.shift();
+      cores.shift();
+      raios.shift();
+    }
+
+    let temperatura = Number(dados[i].temperatura);
+    labels.push(dados[i].horario);
+    temperaturas.push(temperatura);
+    cores.push(corDoPonto(temperatura));
+    raios.push(raioDoPonto(temperatura));
+  }
+
+  grafico.update();
+}
+
 function buscarAlertas() {
   fetch("/dashboard/alertas/" + idUsuario + "/" + idMotor + "/" + horas, {
     cache: "no-store",
@@ -451,6 +506,7 @@ document.getElementById("slct-motor").addEventListener("change", function () {
 
 document.getElementById("slct-periodo").addEventListener("change", function () {
   horas = Number(document.getElementById("slct-periodo").value);
+  limparGrafico();
   mostrarRotulosPeriodo();
   atualizarTela();
 });
@@ -462,7 +518,6 @@ if (idMotor == null) {
     "Nenhum motor foi escolhido. Volte à visão geral e clique em um motor.",
   );
 } else {
-   atualizarTela();
+  atualizarTela();
   setInterval(atualizarTela, INTERVALO_ATUALIZACAO);
-  
 }
