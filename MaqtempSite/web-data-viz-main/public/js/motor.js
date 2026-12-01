@@ -462,6 +462,7 @@ if (idMotor == null) {
     "Nenhum motor foi escolhido. Volte à visão geral e clique em um motor.",
   );
 } else {
-  atualizarTela();
+   atualizarTela();
   setInterval(atualizarTela, INTERVALO_ATUALIZACAO);
+  
 }

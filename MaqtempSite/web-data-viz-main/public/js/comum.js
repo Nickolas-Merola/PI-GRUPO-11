@@ -7,7 +7,7 @@ const META_RISCO = 10
 const ESCALA_MIN = 40
 const ESCALA_MAX = 100
 
-const INTERVALO_ATUALIZACAO = 10000
+const INTERVALO_ATUALIZACAO = 2000
 
 const nomeFaixa = {
     'normal': 'Normal',
