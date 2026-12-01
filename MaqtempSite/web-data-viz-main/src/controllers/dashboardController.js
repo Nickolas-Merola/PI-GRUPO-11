@@ -98,12 +98,14 @@ function buscarGrafico(req, res) {
     if (!periodoValido(horas)) {
         res.status(400).send("Período inválido! Use 1, 6, 24 ou 168 horas.");
     } else {
-        var formato = '%H:%i';
-        if (horas == 24 || horas == 168) {
-            formato = '%d/%m %Hh';
-        }
+           var formato = "%H:%i";
+    if (horas == 24) {
+      formato = "%d/%m %H:%i";
+    } else if (horas == 168) {
+      formato = "%d/%m %Hh";
+    }
 
-        dashboardModel.buscarGrafico(idUsuario, idMotor, horas, formato).then(function (resultado) {
+    dashboardModel.buscarGrafico(idUsuario, idMotor, horas, formato).then(function (resultado) {
             res.status(200).json(resultado);
         }).catch(function (erro) {
             console.log(erro);
