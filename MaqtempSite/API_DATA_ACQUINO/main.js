@@ -16,7 +16,7 @@ const HABILITAR_OPERACAO_INSERIR = true;
 
 // true: gera dados falsos, sem precisar do Arduino (modo treino)
 // false: lê os dados reais do Arduino pela porta serial
-const HABILITAR_SENSORES_SIMULADOS = true;
+const HABILITAR_SENSORES_SIMULADOS = false;
 
 // sensor do motor que tem o Arduino de verdade (motor 1 = sensor 1).
 // Os outros motores ativos recebem temperaturas simuladas.
