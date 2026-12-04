@@ -1,60 +1,63 @@
 var database = require("../database/config");
 
-// Regra de acesso: o usuário só vê as unidades liberadas para ele na tabela acesso_unidade.
-// Todas as consultas começam por acesso_unidade (a) e seguem: a → enderecos (en) → motores (m).
+// A unidade precisa pertencer à empresa da sessão e estar liberada para o usuário.
+var unidadesAutorizadas = `
+    FROM acesso_unidade a
+    JOIN usuario u ON u.idUsuario = a.fkUsuario
+    JOIN enderecos en ON en.idEndereco = a.fkEndereco AND en.fkEmpresa = u.fkEmpresa
+    JOIN empresas e ON e.idEmpresa = u.fkEmpresa AND e.ativo = 1
+`;
+var filtroUsuarioDaSessao = "WHERE u.idUsuario = ? AND u.fkEmpresa = ? AND u.statuss = 'Ativo'";
 
 // Unidades que o usuário pode ver (alimenta o seletor de unidade e o cabeçalho)
-function buscarUnidades(idUsuario) {
+function buscarUnidades(idUsuario, idEmpresa) {
     var instrucaoSql = `
         SELECT en.idEndereco AS idEndereco,
                e.nome AS empresa,
                en.nomeEndereco AS unidade,
                en.cidade AS cidade,
                a.nivelAcesso AS nivelAcesso
-        FROM acesso_unidade a
-        JOIN enderecos en ON en.idEndereco = a.fkEndereco
-        JOIN empresas e ON e.idEmpresa = en.fkEmpresa
-        WHERE a.fkUsuario = ${idUsuario}
+        ${unidadesAutorizadas}
+        ${filtroUsuarioDaSessao}
         ORDER BY en.idEndereco;
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [idUsuario, idEmpresa]);
 }
 
 // Os 4 KPIs da visão geral de UMA unidade.
 // Se o usuário não tem acesso à unidade, o FROM/WHERE não acha linha e a consulta volta vazia (404).
-function buscarKpisGerais(idUsuario, idEndereco) {
+function buscarKpisGerais(idUsuario, idEmpresa, idEndereco) {
     var instrucaoSql = `
         SELECT
             (SELECT COUNT(m.idMotor)
                FROM motores m
-              WHERE m.fkEndereco = a.fkEndereco
+              WHERE m.fkEndereco = en.idEndereco
                 AND m.statuss = 'Ativo') AS totalMotores,
 
             (SELECT COUNT(m.idMotor)
                FROM motores m
-               JOIN metricas me ON me.idLeitura =
+               JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
                     (SELECT idLeitura FROM metricas
                       WHERE fkSensor = m.fkSensor
-                      ORDER BY dtLeitura DESC LIMIT 1)
-              WHERE m.fkEndereco = a.fkEndereco
+                      ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
+              WHERE m.fkEndereco = en.idEndereco
                 AND m.statuss = 'Ativo'
                 AND me.situacao = 'Alerta') AS motoresEmergencia,
 
             (SELECT COUNT(m.idMotor)
                FROM motores m
-               JOIN metricas me ON me.idLeitura =
+               JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
                     (SELECT idLeitura FROM metricas
                       WHERE fkSensor = m.fkSensor
-                      ORDER BY dtLeitura DESC LIMIT 1)
-              WHERE m.fkEndereco = a.fkEndereco
+                      ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
+              WHERE m.fkEndereco = en.idEndereco
                 AND m.statuss = 'Ativo'
                 AND me.situacao = 'Atenção') AS motoresAviso,
 
             (SELECT me.temperatura
                FROM motores m
                JOIN metricas me ON me.fkSensor = m.fkSensor
-              WHERE m.fkEndereco = a.fkEndereco
+              WHERE m.fkEndereco = en.idEndereco
                 AND m.statuss = 'Ativo'
                 AND me.dtLeitura >= NOW() - INTERVAL 24 HOUR
               ORDER BY me.temperatura DESC LIMIT 1) AS maiorTemperatura,
@@ -62,20 +65,19 @@ function buscarKpisGerais(idUsuario, idEndereco) {
             (SELECT m.idMotor
                FROM motores m
                JOIN metricas me ON me.fkSensor = m.fkSensor
-              WHERE m.fkEndereco = a.fkEndereco
+              WHERE m.fkEndereco = en.idEndereco
                 AND m.statuss = 'Ativo'
                 AND me.dtLeitura >= NOW() - INTERVAL 24 HOUR
               ORDER BY me.temperatura DESC LIMIT 1) AS motorMaisQuente
-        FROM acesso_unidade a
-        WHERE a.fkUsuario = ${idUsuario}
-          AND a.fkEndereco = ${idEndereco};
+        ${unidadesAutorizadas}
+        ${filtroUsuarioDaSessao}
+          AND en.idEndereco = ?;
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [idUsuario, idEmpresa, idEndereco]);
 }
 
 // Motores de UMA unidade com a última leitura de cada um (inclusive os inativos)
-function buscarMotores(idUsuario, idEndereco) {
+function buscarMotores(idUsuario, idEmpresa, idEndereco) {
     var instrucaoSql = `
         SELECT m.idMotor AS idMotor,
                m.modeloMotor AS modelo,
@@ -84,24 +86,22 @@ function buscarMotores(idUsuario, idEndereco) {
                me.temperatura AS temperaturaAtual,
                me.situacao AS situacao,
                DATE_FORMAT(me.dtLeitura, '%d/%m %H:%i') AS horaLeitura
-        FROM acesso_unidade a
-        JOIN enderecos en ON en.idEndereco = a.fkEndereco
+        ${unidadesAutorizadas}
         JOIN motores m ON m.fkEndereco = en.idEndereco
-        LEFT JOIN metricas me ON me.idLeitura =
+        LEFT JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
              (SELECT idLeitura FROM metricas
                WHERE fkSensor = m.fkSensor
-               ORDER BY dtLeitura DESC LIMIT 1)
-        WHERE a.fkUsuario = ${idUsuario}
-          AND a.fkEndereco = ${idEndereco}
+               ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
+        ${filtroUsuarioDaSessao}
+          AND en.idEndereco = ?
         ORDER BY m.idMotor;
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [idUsuario, idEmpresa, idEndereco]);
 }
 
 // Dados do motor e a última leitura dele (título, etiqueta, "Agora: xx °C").
 // idEndereco vai junto para o motor.js saber de qual unidade montar o seletor de motores.
-function buscarMotor(idUsuario, idMotor) {
+function buscarMotor(idUsuario, idEmpresa, idMotor) {
     var instrucaoSql = `
         SELECT m.idMotor AS idMotor,
                m.modeloMotor AS modelo,
@@ -113,93 +113,85 @@ function buscarMotor(idUsuario, idMotor) {
                me.temperatura AS temperaturaAtual,
                me.situacao AS situacao,
                DATE_FORMAT(me.dtLeitura, '%d/%m %H:%i') AS horaLeitura
-        FROM acesso_unidade a
-        JOIN enderecos en ON en.idEndereco = a.fkEndereco
+        ${unidadesAutorizadas}
         JOIN motores m ON m.fkEndereco = en.idEndereco
-        LEFT JOIN metricas me ON me.idLeitura =
+        LEFT JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
              (SELECT idLeitura FROM metricas
                WHERE fkSensor = m.fkSensor
-               ORDER BY dtLeitura DESC LIMIT 1)
-        WHERE a.fkUsuario = ${idUsuario}
-          AND m.idMotor = ${idMotor};
+               ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
+        ${filtroUsuarioDaSessao}
+          AND m.idMotor = ?;
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [idUsuario, idEmpresa, idMotor]);
 }
 
 // Os 4 KPIs do motor no período escolhido (horas), numa linha só
-function buscarKpisMotor(idUsuario, idMotor, horas) {
+function buscarKpisMotor(idUsuario, idEmpresa, idMotor, horas) {
     var instrucaoSql = `
         SELECT
             (SELECT MAX(me.temperatura) FROM metricas me
               WHERE me.fkSensor = m.fkSensor
-                AND me.dtLeitura >= NOW() - INTERVAL ${horas} HOUR) AS maxima,
+                AND me.dtLeitura >= NOW() - INTERVAL ? HOUR) AS maxima,
 
             (SELECT ROUND(AVG(me.temperatura), 1) FROM metricas me
               WHERE me.fkSensor = m.fkSensor
-                AND me.dtLeitura >= NOW() - INTERVAL ${horas} HOUR) AS media,
+                AND me.dtLeitura >= NOW() - INTERVAL ? HOUR) AS media,
 
             (SELECT COUNT(me.idLeitura) FROM metricas me
               WHERE me.fkSensor = m.fkSensor
-                AND me.dtLeitura >= NOW() - INTERVAL ${horas} HOUR) AS totalLeituras,
+                AND me.dtLeitura >= NOW() - INTERVAL ? HOUR) AS totalLeituras,
 
             (SELECT COUNT(me.idLeitura) FROM metricas me
               WHERE me.fkSensor = m.fkSensor
-                AND me.dtLeitura >= NOW() - INTERVAL ${horas} HOUR
+                AND me.dtLeitura >= NOW() - INTERVAL ? HOUR
                 AND me.situacao = 'Atenção') AS avisos,
 
             (SELECT COUNT(me.idLeitura) FROM metricas me
               WHERE me.fkSensor = m.fkSensor
-                AND me.dtLeitura >= NOW() - INTERVAL ${horas} HOUR
+                AND me.dtLeitura >= NOW() - INTERVAL ? HOUR
                 AND me.situacao = 'Alerta') AS emergencias
-        FROM acesso_unidade a
-        JOIN enderecos en ON en.idEndereco = a.fkEndereco
+        ${unidadesAutorizadas}
         JOIN motores m ON m.fkEndereco = en.idEndereco
-        WHERE a.fkUsuario = ${idUsuario}
-          AND m.idMotor = ${idMotor};
+        ${filtroUsuarioDaSessao}
+          AND m.idMotor = ?;
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [horas, horas, horas, horas, horas, idUsuario, idEmpresa, idMotor]);
 }
 
 // Pontos do gráfico de linha: as leituras são agrupadas pelo horário formatado
-function buscarGrafico(idUsuario, idMotor, horas, formato) {
+function buscarGrafico(idUsuario, idEmpresa, idMotor, horas, formato) {
     var instrucaoSql = `
-        SELECT DATE_FORMAT(me.dtLeitura, '${formato}') AS horario,
+        SELECT DATE_FORMAT(me.dtLeitura, ?) AS horario,
                MAX(me.temperatura) AS temperatura
-        FROM acesso_unidade a
-        JOIN enderecos en ON en.idEndereco = a.fkEndereco
+        ${unidadesAutorizadas}
         JOIN motores m ON m.fkEndereco = en.idEndereco
         JOIN metricas me ON me.fkSensor = m.fkSensor
-        WHERE a.fkUsuario = ${idUsuario}
-          AND m.idMotor = ${idMotor}
-          AND me.dtLeitura >= NOW() - INTERVAL ${horas} HOUR
+        ${filtroUsuarioDaSessao}
+          AND m.idMotor = ?
+          AND me.dtLeitura >= NOW() - INTERVAL ? HOUR
         GROUP BY horario
         ORDER BY MIN(me.dtLeitura);
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [formato, idUsuario, idEmpresa, idMotor, horas]);
 }
 
 // Lista "Alertas do período": as 10 leituras mais recentes fora da faixa normal
-function buscarAlertas(idUsuario, idMotor, horas) {
+function buscarAlertas(idUsuario, idEmpresa, idMotor, horas) {
     var instrucaoSql = `
         SELECT DATE_FORMAT(me.dtLeitura, '%d/%m %H:%i') AS horario,
                me.temperatura AS temperatura,
                me.situacao AS situacao
-        FROM acesso_unidade a
-        JOIN enderecos en ON en.idEndereco = a.fkEndereco
+        ${unidadesAutorizadas}
         JOIN motores m ON m.fkEndereco = en.idEndereco
         JOIN metricas me ON me.fkSensor = m.fkSensor
-        WHERE a.fkUsuario = ${idUsuario}
-          AND m.idMotor = ${idMotor}
-          AND me.dtLeitura >= NOW() - INTERVAL ${horas} HOUR
+        ${filtroUsuarioDaSessao}
+          AND m.idMotor = ?
+          AND me.dtLeitura >= NOW() - INTERVAL ? HOUR
           AND me.situacao <> 'Normal'
         ORDER BY me.dtLeitura DESC
         LIMIT 10;
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [idUsuario, idEmpresa, idMotor, horas]);
 }
 
 module.exports = {

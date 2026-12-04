@@ -38,6 +38,40 @@ _O comando acima irá iniciar seu projeto e efetuar os comandos de acordo com a 
 
 7. Caso queira parar a execução, tecle **CTRL+C** no terminal em que o projeto está rodando.
 
+## Acesso por código da empresa
+
+Em um banco MaqTemp existente, faça uma cópia de segurança do banco e execute no
+MySQL Workbench o arquivo
+`src/database/migracoes/001_codigo_acesso_empresas.sql` antes de usar esta
+versão do site. Em uma instalação nova, crie primeiro as tabelas e depois
+execute a migração. Depois, preencha no Workbench um código diferente de oito
+letras ou números para cada empresa. Troque o código de exemplo e o ID pela
+empresa que você quer configurar.
+
+```sql
+UPDATE maqtemp.empresas
+SET codigo_acesso = 'K7VXM4Q9'
+WHERE idEmpresa = 1;
+```
+
+Para consultar os códigos no Workbench, use:
+
+```sql
+SELECT idEmpresa, nome, codigo_acesso
+FROM maqtemp.empresas
+ORDER BY nome;
+```
+
+Cada novo funcionário informa no cadastro o código compartilhado da empresa.
+O servidor vincula a conta e concede visualização nas unidades já cadastradas
+para aquela empresa. Depois do cadastro, o funcionário entra com e-mail e
+senha. O servidor usa a empresa vinculada à conta para carregar a dashboard.
+Contas antigas sem empresa vinculada precisam desse vínculo no banco para entrar.
+
+O código fica em texto simples para consulta no Workbench. A sessão dura até
+oito horas, é encerrada por **Sair** e fica em memória no processo do site.
+Reiniciar o servidor exige um novo login.
+
 ## Adicionar novo recurso ao projeto
 
 **"Recurso? O que é?"** Enquanto no Banco de Dados chamamos as tabelas de "entidades", quando tratamos de desenvolvimento WEB usamos a palavra "recurso" para se referir a algo que podemos criar, ler, atualizar ou deletar [1]. Estas ações são conhecidas como CRUD: Create, Read, Update e Delete. Para acessar cada ação, usamos os métodos HTTP: POST, GET, PUT e DELETE [2]. (Há outros verbos, porém com estes já conseguimos efetuar CRUDs). 

@@ -1,28 +1,48 @@
-var database = require("../database/config")
+var database = require("../database/config");
 
 function autenticar(email, senha) {
-    console.log("ACESSEI O USUARIO MODEL \n \n\t\t >> Se aqui der erro de 'Error: connect ECONNREFUSED',\n \t\t >> verifique suas credenciais de acesso ao banco\n \t\t >> e se o servidor de seu BD está rodando corretamente. \n\n function entrar(): ", email, senha)
     var instrucaoSql = `
-        SELECT idUsuario, nomeCompleto, email FROM usuario WHERE email = '${email}' AND BINARY senha = '${senha}';
+        SELECT u.idUsuario, e.idEmpresa
+        FROM usuario u
+        JOIN empresas e ON e.idEmpresa = u.fkEmpresa
+        WHERE u.email = ?
+          AND BINARY u.senha = ?
+          AND u.statuss = 'Ativo'
+          AND e.ativo = 1
     `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+    return database.executar(instrucaoSql, [email, senha]);
 }
 
-// Coloque os mesmos parâmetros aqui. Vá para a var instrucaoSql
-function cadastrar(nome, email, senha, telefone, cpf) {
-    console.log("ACESSEI O USUARIO MODEL \n \n\t\t >> Se aqui der erro de 'Error: connect ECONNREFUSED',\n \t\t >> verifique suas credenciais de acesso ao banco\n \t\t >> e se o servidor de seu BD está rodando corretamente. \n\n function cadastrar():", nome, email, senha);
-    
-    // Insira exatamente a query do banco aqui, lembrando da nomenclatura exata nos valores
-    //  e na ordem de inserção dos dados.
-    var instrucaoSql = `
-        INSERT INTO usuario (NomeCompleto, email, senha, telefone, cpf) VALUES ('${nome}', '${email}', '${senha}', ${telefone}, ${cpf});
-    `;
-    console.log("Executando a instrução SQL: \n" + instrucaoSql);
-    return database.executar(instrucaoSql);
+function cadastrar(nome, email, senha, telefone, cpf, codigoEmpresa) {
+    return database.executarEmTransacao(function (conexao) {
+        return conexao.execute(`
+            SELECT idEmpresa
+            FROM empresas
+            WHERE codigo_acesso = ? AND ativo = 1
+            FOR SHARE
+        `, [codigoEmpresa]).then(function (resultado) {
+            var empresas = resultado[0];
+            if (empresas.length !== 1) return false;
+            var idEmpresa = empresas[0].idEmpresa;
+
+            return conexao.execute(`
+                INSERT INTO usuario (NomeCompleto, email, senha, telefone, cpf, fkEmpresa)
+                VALUES (?, ?, ?, ?, ?, ?)
+            `, [nome, email, senha, telefone, cpf, idEmpresa]).then(function (resultadoCadastro) {
+                var idUsuario = resultadoCadastro[0].insertId;
+
+                // Uma conta nova começa com acesso de visualização às unidades da empresa.
+                return conexao.execute(`
+                    INSERT INTO acesso_unidade (fkUsuario, fkEndereco, nivelAcesso)
+                    SELECT ?, idEndereco, 'Visualizar'
+                    FROM enderecos
+                    WHERE fkEmpresa = ?
+                `, [idUsuario, idEmpresa]).then(function () {
+                    return true;
+                });
+            });
+        });
+    });
 }
 
-module.exports = {
-    autenticar,
-    cadastrar
-};
+module.exports = { autenticar, cadastrar };

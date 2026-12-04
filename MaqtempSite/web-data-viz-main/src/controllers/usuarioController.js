@@ -1,87 +1,81 @@
 var usuarioModel = require("../models/usuarioModel");
+var { iniciarSessao, encerrarSessao } = require("../sessao");
+
+function texto(valor) {
+    return typeof valor === "string" ? valor.trim() : "";
+}
+
+function temCaracteresValidos(valor, tamanho, caracteresPermitidos) {
+    if (valor.length != tamanho) return false;
+
+    for (let i = 0; i < valor.length; i++) {
+        if (!caracteresPermitidos.includes(valor[i])) return false;
+    }
+    return true;
+}
+
+function codigoEmpresa(valor) {
+    var codigo = texto(valor);
+    var caracteresPermitidos = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    if (!temCaracteresValidos(codigo, 8, caracteresPermitidos)) return "";
+    return codigo.toUpperCase();
+}
 
 function autenticar(req, res) {
-    var email = req.body.emailServer;
+    var email = texto(req.body.emailServer);
     var senha = req.body.senhaServer;
 
-    if (email == undefined) {
-        res.status(400).send("Seu email está undefined!");
-    } else if (senha == undefined) {
-        res.status(400).send("Sua senha está indefinida!");
-    } else {
-
-        usuarioModel.autenticar(email, senha)
-            .then(
-                function (resultadoAutenticar) {
-                    console.log(`\nResultados encontrados: ${resultadoAutenticar.length}`);
-                    console.log(`Resultados: ${JSON.stringify(resultadoAutenticar)}`); // transforma JSON em String
-
-                    if (resultadoAutenticar.length == 1) {
-                        console.log(resultadoAutenticar);
-
-                        res.json({
-                            id: resultadoAutenticar[0].idUsuario,
-                            nome: resultadoAutenticar[0].nomeCompleto,
-                            email: resultadoAutenticar[0].email
-                        });
-                    } else if (resultadoAutenticar.length == 0) {
-                        res.status(403).send("Email e/ou senha inválido(s)");
-                    } else {
-                        res.status(403).send("Mais de um usuário com o mesmo login e senha!");
-                    }
-                }
-            ).catch(
-                function (erro) {
-                    console.log(erro);
-                    console.log("\nHouve um erro ao realizar o login! Erro: ", erro.sqlMessage);
-                    res.status(500).json(erro.sqlMessage);
-                }
-            );
+    if (!req.is("application/json") || !email || typeof senha !== "string" || !senha) {
+        return res.status(400).send("Informe o e-mail e a senha.");
     }
 
+    return usuarioModel.autenticar(email, senha)
+        .then(function (usuarios) {
+            if (usuarios.length !== 1) {
+                return res.status(403).send("E-mail ou senha inválidos, ou conta sem acesso.");
+            }
+
+            iniciarSessao(req, res, usuarios[0]);
+            return res.status(204).end();
+        })
+        .catch(function (erro) {
+            console.error("Falha ao autenticar usuário.", erro.code || "ERRO_INTERNO");
+            return res.status(500).send("Não foi possível entrar. Tente novamente.");
+        });
 }
 
 function cadastrar(req, res) {
-    // Crie uma variável que vá recuperar os valores do arquivo cadastro.html
-    var nome = req.body.nomeServer;
-    var email = req.body.emailServer;
+    var nome = texto(req.body.nomeServer);
+    var email = texto(req.body.emailServer);
     var senha = req.body.senhaServer;
-    var cpf = req.body.cpfServer;
-    var telefone = req.body.telefoneServer;
+    var cpf = texto(req.body.cpfServer);
+    var telefone = texto(req.body.telefoneServer);
+    var codigo = codigoEmpresa(req.body.codigoEmpresaServer);
 
-    // Faça as validações dos valores
-    if (nome == undefined) {
-        res.status(400).send("Seu nome está undefined!");
-    } else if (email == undefined) {
-        res.status(400).send("Seu email está undefined!");
-    } else if (senha == undefined) {
-        res.status(400).send("Sua senha está undefined!");
-    } else if (telefone == undefined) {
-        res.status(400).send("Sua telefone está undefined!");
-    }else if (cpf == undefined) {
-        res.status(400).send("Sua cpf está undefined!");
-    } else {
-
-        // Passe os valores como parâmetro e vá para o arquivo usuarioModel.js
-        usuarioModel.cadastrar(nome, email, senha, telefone, cpf)
-            .then(
-                function (resultado) {
-                    res.json(resultado);
-                }
-            ).catch(
-                function (erro) {
-                    console.log(erro);
-                    console.log(
-                        "\nHouve um erro ao realizar o cadastro! Erro: ",
-                        erro.sqlMessage
-                    );
-                    res.status(500).json(erro.sqlMessage);
-                }
-            );
+    if (!req.is("application/json") || !nome || nome.length > 100 || !email.includes("@") ||
+        email.length > 100 || typeof senha !== "string" || senha.length < 8 || senha.length > 255 ||
+        !temCaracteresValidos(cpf, 11, "0123456789") ||
+        !temCaracteresValidos(telefone, 11, "0123456789") || !codigo) {
+        return res.status(400).send("Confira os dados e informe um código de empresa com 8 caracteres.");
     }
+
+    return usuarioModel.cadastrar(nome, email, senha, telefone, cpf, codigo)
+        .then(function (cadastrado) {
+            if (!cadastrado) return res.status(403).send("Código da empresa inválido.");
+            return res.status(201).end();
+        })
+        .catch(function (erro) {
+            if (erro.code === "ER_DUP_ENTRY") {
+                return res.status(409).send("E-mail, CPF ou telefone já cadastrado.");
+            }
+            console.error("Falha ao cadastrar usuário.", erro.code || "ERRO_INTERNO");
+            return res.status(500).send("Não foi possível concluir o cadastro. Tente novamente.");
+        });
 }
 
-module.exports = {
-    autenticar,
-    cadastrar
+function sair(req, res) {
+    encerrarSessao(req, res);
+    return res.status(204).end();
 }
+
+module.exports = { autenticar, cadastrar, sair };
