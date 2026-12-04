@@ -1,8 +1,6 @@
-verificarSessao();
-
-const idUsuario = sessionStorage.ID_USUARIO;
 const parametros = new URLSearchParams(window.location.search);
-const idMotor = parametros.get("id");
+const idMotor = Number(parametros.get("id"));
+const motorValido = idMotor > 0 && idMotor % 1 == 0;
 
 let idEndereco = null;
 let horas = Number(document.getElementById("slct-periodo").value);
@@ -19,7 +17,7 @@ const rotuloLongo = {
 };
 
 function buscarMotor() {
-  fetch("/dashboard/motor/" + idUsuario + "/" + idMotor, { cache: "no-store" })
+  consultarDashboard("/motor/" + idMotor)
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -104,7 +102,7 @@ function mostrarMotor(motor) {
 }
 
 function buscarUnidade() {
-  fetch("/dashboard/unidades/" + idUsuario, { cache: "no-store" })
+  consultarDashboard("/unidades")
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -122,9 +120,7 @@ function buscarUnidade() {
 }
 
 function buscarMotoresDaUnidade() {
-  fetch("/dashboard/motores/" + idUsuario + "/" + idEndereco, {
-    cache: "no-store",
-  })
+  consultarDashboard("/motores/" + idEndereco)
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -162,9 +158,7 @@ function mostrarRotulosPeriodo() {
 }
 
 function buscarKpisMotor() {
-  fetch("/dashboard/kpis-motor/" + idUsuario + "/" + idMotor + "/" + horas, {
-    cache: "no-store",
-  })
+  consultarDashboard("/kpis-motor/" + idMotor + "/" + horas)
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -266,9 +260,7 @@ function corDaVariavel(nome) {
 }
 
 function buscarGrafico() {
-  fetch("/dashboard/grafico/" + idUsuario + "/" + idMotor + "/" + horas, {
-    cache: "no-store",
-  })
+  consultarDashboard("/grafico/" + idMotor + "/" + horas)
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -451,9 +443,7 @@ function desenharGrafico(dados) {
 }
 
 function buscarAlertas() {
-  fetch("/dashboard/alertas/" + idUsuario + "/" + idMotor + "/" + horas, {
-    cache: "no-store",
-  })
+  consultarDashboard("/alertas/" + idMotor + "/" + horas)
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -508,12 +498,12 @@ document.getElementById("slct-periodo").addEventListener("change", function () {
   horas = Number(document.getElementById("slct-periodo").value);
   limparGrafico();
   mostrarRotulosPeriodo();
-  atualizarTela();
+  if (motorValido) atualizarTela();
 });
 
 mostrarRotulosPeriodo();
 
-if (idMotor == null) {
+if (!motorValido) {
   mostrarErro(
     "Nenhum motor foi escolhido. Volte à visão geral e clique em um motor.",
   );

@@ -1,7 +1,3 @@
-verificarSessao();
-
-const idUsuario = sessionStorage.ID_USUARIO;
-
 const QUANTIDADE_CRITICOS = 5;
 
 let idUnidade = null;
@@ -11,7 +7,7 @@ let filtroAtual = "todos";
 let mostrarTodosCriticos = false;
 
 function buscarUnidades() {
-  fetch("/dashboard/unidades/" + idUsuario, { cache: "no-store" })
+  consultarDashboard("/unidades")
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -73,7 +69,7 @@ function atualizarTela() {
 }
 
 function buscarKpis() {
-  fetch("/dashboard/kpis/" + idUsuario + "/" + idUnidade, { cache: "no-store" })
+  consultarDashboard("/kpis/" + idUnidade)
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {
@@ -172,9 +168,7 @@ function mostrarKpis(kpi) {
 }
 
 function buscarMotores() {
-  fetch("/dashboard/motores/" + idUsuario + "/" + idUnidade, {
-    cache: "no-store",
-  })
+  consultarDashboard("/motores/" + idUnidade)
     .then(function (resposta) {
       if (resposta.ok) {
         resposta.json().then(function (dados) {

@@ -16,15 +16,31 @@ const nomeFaixa = {
     'sem-leitura': 'Sem leitura'
 }
 
-function verificarSessao() {
-    if (sessionStorage.ID_USUARIO == undefined) {
-        window.location = 'login.html'
-    }
+function voltarAoLogin() {
+    sessionStorage.removeItem('UNIDADE_SELECIONADA')
+    sessionStorage.removeItem('MOTOR_SELECIONADO')
+    window.location.replace('login.html')
+}
+
+// O navegador envia o cookie da sessão nas consultas ao próprio site.
+function consultarDashboard(caminho) {
+    return fetch('/dashboard' + caminho, { cache: 'no-store' }).then(function (resposta) {
+        if (resposta.status === 401) {
+            voltarAoLogin()
+        }
+        return resposta
+    })
 }
 
 function sair() {
-    sessionStorage.clear()
-    window.location = 'login.html'
+    return fetch('/usuarios/sair', { method: 'POST' }).then(function (resposta) {
+        if (!resposta.ok && resposta.status !== 401) {
+            throw new Error('Falha ao encerrar a sessão')
+        }
+        voltarAoLogin()
+    }).catch(function () {
+        alert('Não foi possível encerrar a sessão. Tente novamente.')
+    })
 }
 
 function classificar(t) {

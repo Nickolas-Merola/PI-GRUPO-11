@@ -1,4 +1,4 @@
-var mysql = require("mysql2");
+var mysql = require("mysql2/promise");
 
 // CONEXÃO DO BANCO MYSQL SERVER
 var mySqlConfig = {
@@ -6,33 +6,60 @@ var mySqlConfig = {
     database: process.env.DB_DATABASE,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
-    port: 3307
+    port: Number(process.env.DB_PORT || 3306)
 };
 
-function executar(instrucao) {
-
+function executarComConexao(operacao) {
     if (process.env.AMBIENTE_PROCESSO !== "producao" && process.env.AMBIENTE_PROCESSO !== "desenvolvimento") {
-        console.log("\nO AMBIENTE (produção OU desenvolvimento) NÃO FOI DEFINIDO EM .env OU dev.env OU app.js\n");
-        return Promise.reject("AMBIENTE NÃO CONFIGURADO EM .env");
+        return Promise.reject(new Error("Ambiente do banco não configurado."));
     }
 
-    return new Promise(function (resolve, reject) {
-        var conexao = mysql.createConnection(mySqlConfig);
-        conexao.connect();
-        conexao.query(instrucao, function (erro, resultados) {
-            conexao.end();
-            if (erro) {
-                reject(erro);
-            }
-            console.log(resultados);
-            resolve(resultados);
-        });
-        conexao.on('error', function (erro) {
-            return ("ERRO NO MySQL SERVER: ", erro.sqlMessage);
+    return mysql.createConnection(mySqlConfig).then(function (conexao) {
+        return Promise.resolve()
+            .then(function () {
+                return operacao(conexao);
+            })
+            .then(function (resultado) {
+                return conexao.end().then(function () {
+                    return resultado;
+                });
+            }, function (erro) {
+                return conexao.end().then(function () {
+                    throw erro;
+                });
+            });
+    });
+}
+
+function executar(instrucao, parametros) {
+    return executarComConexao(function (conexao) {
+        var consulta = parametros
+            ? conexao.execute(instrucao, parametros)
+            : conexao.query(instrucao);
+
+        return consulta.then(function (resultado) {
+            return resultado[0];
         });
     });
 }
 
-module.exports = {
-    executar
-};
+function executarEmTransacao(operacao) {
+    return executarComConexao(function (conexao) {
+        return conexao.beginTransaction()
+            .then(function () {
+                return operacao(conexao);
+            })
+            .then(function (resultado) {
+                return conexao.commit().then(function () {
+                    return resultado;
+                });
+            })
+            .catch(function (erro) {
+                return conexao.rollback().then(function () {
+                    throw erro;
+                });
+            });
+    });
+}
+
+module.exports = { executar, executarEmTransacao };

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="css/login.css">
-    <title>Document</title>
+    <title>Login | MaqTemp</title>
 </head>
 <body>
     <div class="pagina-inteira">
@@ -24,79 +24,54 @@
         </div>
         <div class="lado-direito">
             
-            <div class="campos">
+            <form class="campos" onsubmit="fazerLogin(event)">
                 <h1 class="titulo">Bem-vindo de volta</h1>
                 <p class="p1 espaco" >Acesse seu painel MaqTemp para gerenciar a telemetria e o estado das suas máquinas.</p>
                 <label for="input_email">E-mail corporativo</label> <br>
-                <input type="text" id="input_email" placeholder="exemplo@suaempresa.com.br"><br>
+                <input type="email" id="input_email" placeholder="exemplo@suaempresa.com.br" autocomplete="username"><br>
                 
-                <label for="input_senha">Crie uma senha</label> <br>
-                <input type="text" id="input_senha" placeholder="No mínimo 8 caracteres"><br>
-                <button onclick="fazerLogin()" class="botao">Entrar na plataforma</button>
+                <label for="input_senha">Senha</label> <br>
+                <input type="password" id="input_senha" autocomplete="current-password"><br>
+                <button type="submit" class="botao">Entrar na plataforma</button>
                 <p class="login-direita">Não tem uma conta? <a href="cadastro.html"><b style="color: #f0822f;">Cadastre-se grátis</b></a></p>
-            </div>
+            </form>
                 
         </div>    
               
     </div>
-        
-    
-</body>
-</html>
 
-<script>
-    function fazerLogin() {
-        let email = input_email.value.trim();
-        let senha = input_senha.value;
+    <script>
+        function fazerLogin(event) {
+            event.preventDefault();
+            let email = input_email.value.trim();
+            let senha = input_senha.value;
 
-        if (email == "" || senha == "") { 
-            alert("Os campos não podem estar vazios");
-            return false;
-        }
-        console.log("FORM LOGIN: ", email);
-        console.log("FORM SENHA: ", senha);
-
-        fetch("/usuarios/autenticar", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                emailServer: email,
-                senhaServer: senha
-            })
-        }).then(function (resposta) {
-            console.log("ESTOU NO THEN DO entrar()!")
-
-            if (resposta.ok) {
-                console.log(resposta);
-
-                resposta.json().then(json => {
-                    console.log(json);
-                    console.log(JSON.stringify(json));
-                    sessionStorage.EMAIL_USUARIO = json.email;
-                    sessionStorage.NOME_USUARIO = json.nome;
-                    sessionStorage.ID_USUARIO = json.id;
-
-                    setTimeout(function () {
-                        window.location = "dashboard.html";
-                    }, 1000); // apenas para exibir o loading
-
-                });
-                alert ("Login feito com sucesso");
-            } else {
-                alert("Email e/ou senha inválido(s)");
-                console.log("Houve um erro ao tentar realizar o login!");
-
-                resposta.text().then(texto => {
-                    console.error(texto);
-                });
+            if (!email || !senha) {
+                alert("Informe o e-mail e a senha.");
+                return;
             }
 
-        }).catch(function (erro) {
-            console.log(erro);
-        })
+            return fetch("/usuarios/autenticar", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    emailServer: email,
+                    senhaServer: senha
+                })
+            }).then(function (resposta) {
+                if (!resposta.ok) {
+                    return resposta.text().then(function (mensagem) {
+                        alert(mensagem);
+                    });
+                }
 
-        return false;
-    }
-</script>
+                sessionStorage.removeItem("UNIDADE_SELECIONADA");
+                sessionStorage.removeItem("MOTOR_SELECIONADO");
+                window.location.href = "/dashboard.html";
+            }).catch(function () {
+                alert("Não foi possível acessar o site. Tente novamente.");
+            });
+        }
+    </script>
+</body>
+</html>

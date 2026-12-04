@@ -8,14 +8,15 @@ CREATE TABLE empresas (
     idEmpresa INT PRIMARY KEY AUTO_INCREMENT,
     nome VARCHAR(100) NOT NULL,
     cnpj CHAR(14) UNIQUE NOT NULL,
+    codigo_acesso CHAR(8) UNIQUE,
     data_cadastro DATE DEFAULT (CURDATE()),
     ativo TINYINT DEFAULT 1,
     CONSTRAINT chkAtivo CHECK (ativo IN (0, 1))
 );
 
-INSERT INTO empresas (nome, cnpj) VALUES
-('Tintas Exemplo Ltda', '12345678000199'),
-('Metalúrgica Alfa', '98765432000155');
+INSERT INTO empresas (nome, cnpj, codigo_acesso) VALUES
+('Tintas Exemplo Ltda', '12345678000199', 'BU86H4XA'),
+('Metalúrgica Alfa', '98765432000155', 'CSTH9YM3');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 
