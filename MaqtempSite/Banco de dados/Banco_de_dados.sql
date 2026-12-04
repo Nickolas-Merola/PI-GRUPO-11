@@ -412,7 +412,47 @@ INSERT INTO motores (fkEndereco, fkSensor, modeloMotor, potencia, statuss) VALUE
 (1, 102, 'WEG W21', 22.00, 'Ativo'),
 (1, 103, 'WEG W22', 15.00, 'Ativo');
 
+INSERT INTO sensores (modeloSensor, posicao, statuss) VALUES
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo'),
+('LM35', 'Carcaça', 'Ativo');
 
+INSERT INTO motores (fkEndereco, fkSensor, modeloMotor, potencia, statuss) VALUES
+(3, 104, 'WEG W22 Plus', 30.00, 'Ativo'),
+(3, 105, 'WEG W21', 22.00, 'Ativo'),
+(3, 106, 'WEG W22', 15.00, 'Ativo'),
+(3, 107, 'WEG W22 Plus', 30.00, 'Ativo'),
+(3, 108, 'WEG W21', 22.00, 'Ativo'),
+(3, 109, 'WEG W22', 15.00, 'Ativo'),
+(3, 110, 'WEG W22 Plus', 30.00, 'Ativo'),
+(3, 111, 'WEG W21', 22.00, 'Ativo'),
+(3, 112, 'WEG W22', 15.00, 'Ativo'),
+(3, 113, 'WEG W22 Plus', 30.00, 'Ativo'),
+(3, 114, 'WEG W21', 22.00, 'Ativo'),
+(3, 115, 'WEG W22', 15.00, 'Ativo'),
+(3, 116, 'WEG W22 Plus', 30.00, 'Ativo'),
+(3, 117, 'WEG W21', 22.00, 'Ativo'),
+(3, 118, 'WEG W22', 15.00, 'Ativo'),
+(3, 119, 'WEG W22 Plus', 30.00, 'Ativo'),
+(3, 120, 'WEG W21', 22.00, 'Ativo'),
+(3, 121, 'WEG W22', 15.00, 'Ativo'),
+(3, 122, 'WEG W22 Plus', 30.00, 'Ativo');
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
