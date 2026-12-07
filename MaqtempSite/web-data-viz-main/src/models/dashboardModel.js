@@ -28,48 +28,16 @@ function buscarUnidades(idUsuario, idEmpresa) {
 // Se o usuário não tem acesso à unidade, o FROM/WHERE não acha linha e a consulta volta vazia (404).
 function buscarKpisGerais(idUsuario, idEmpresa, idEndereco) {
     var instrucaoSql = `
-        SELECT
-            (SELECT COUNT(m.idMotor)
-               FROM motores m
-              WHERE m.fkEndereco = en.idEndereco
-                AND m.statuss = 'Ativo') AS totalMotores,
-
-            (SELECT COUNT(m.idMotor)
-               FROM motores m
-               JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
-                    (SELECT idLeitura FROM metricas
-                      WHERE fkSensor = m.fkSensor
-                      ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
-              WHERE m.fkEndereco = en.idEndereco
-                AND m.statuss = 'Ativo'
-                AND me.situacao = 'Alerta') AS motoresEmergencia,
-
-            (SELECT COUNT(m.idMotor)
-               FROM motores m
-               JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
-                    (SELECT idLeitura FROM metricas
-                      WHERE fkSensor = m.fkSensor
-                      ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
-              WHERE m.fkEndereco = en.idEndereco
-                AND m.statuss = 'Ativo'
-                AND me.situacao = 'Atenção') AS motoresAviso,
-
-            (SELECT me.temperatura
-               FROM motores m
-               JOIN metricas me ON me.fkSensor = m.fkSensor
-              WHERE m.fkEndereco = en.idEndereco
-                AND m.statuss = 'Ativo'
-                AND me.dtLeitura >= NOW() - INTERVAL 24 HOUR
-              ORDER BY me.temperatura DESC LIMIT 1) AS maiorTemperatura,
-
-            (SELECT m.idMotor
-               FROM motores m
-               JOIN metricas me ON me.fkSensor = m.fkSensor
-              WHERE m.fkEndereco = en.idEndereco
-                AND m.statuss = 'Ativo'
-                AND me.dtLeitura >= NOW() - INTERVAL 24 HOUR
-              ORDER BY me.temperatura DESC LIMIT 1) AS motorMaisQuente
+        SELECT tot.totalMotores,
+               eme.motoresEmergencia,
+               avi.motoresAviso,
+               mai.maiorTemperatura,
+               mai.motorMaisQuente
         ${unidadesAutorizadas}
+        JOIN vw_kpi_total_motores      tot ON tot.idEndereco = en.idEndereco
+        JOIN vw_kpi_motores_emergencia eme ON eme.idEndereco = en.idEndereco
+        JOIN vw_kpi_motores_aviso      avi ON avi.idEndereco = en.idEndereco
+        JOIN vw_kpi_maior_temperatura  mai ON mai.idEndereco = en.idEndereco
         ${filtroUsuarioDaSessao}
           AND en.idEndereco = ?;
     `;
