@@ -506,3 +506,60 @@ FROM acesso_unidade a
 JOIN enderecos e ON e.idEndereco = a.fkEndereco
 WHERE a.fkUsuario = 1;
 ALTER TABLE metricas ADD CONSTRAINT chkSituacao CHECK (situacao IN ('Normal', 'Atenção', 'Alerta'));
+
+CREATE OR REPLACE VIEW vw_kpi_total_motores AS
+SELECT en.idEndereco AS idEndereco,
+       (SELECT COUNT(m.idMotor)
+          FROM motores m
+         WHERE m.fkEndereco = en.idEndereco
+           AND m.statuss = 'Ativo') AS totalMotores
+FROM enderecos en;
+
+CREATE OR REPLACE VIEW vw_kpi_motores_emergencia AS
+SELECT en.idEndereco AS idEndereco,
+       (SELECT COUNT(m.idMotor)
+          FROM motores m
+          JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
+               (SELECT idLeitura FROM metricas
+                 WHERE fkSensor = m.fkSensor
+                 ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
+         WHERE m.fkEndereco = en.idEndereco
+           AND m.statuss = 'Ativo'
+           AND me.situacao = 'Alerta') AS motoresEmergencia
+FROM enderecos en;
+
+CREATE OR REPLACE VIEW vw_kpi_motores_aviso AS
+SELECT en.idEndereco AS idEndereco,
+       (SELECT COUNT(m.idMotor)
+          FROM motores m
+          JOIN metricas me ON me.fkSensor = m.fkSensor AND me.idLeitura =
+               (SELECT idLeitura FROM metricas
+                 WHERE fkSensor = m.fkSensor
+                 ORDER BY dtLeitura DESC, idLeitura DESC LIMIT 1)
+         WHERE m.fkEndereco = en.idEndereco
+           AND m.statuss = 'Ativo'
+           AND me.situacao = 'Atenção') AS motoresAviso
+FROM enderecos en;
+
+CREATE OR REPLACE VIEW vw_kpi_maior_temperatura AS
+SELECT en.idEndereco AS idEndereco,
+       (SELECT me.temperatura
+          FROM motores m
+          JOIN metricas me ON me.fkSensor = m.fkSensor
+         WHERE m.fkEndereco = en.idEndereco
+           AND m.statuss = 'Ativo'
+           AND me.dtLeitura >= NOW() - INTERVAL 24 HOUR
+         ORDER BY me.temperatura DESC LIMIT 1) AS maiorTemperatura,
+       (SELECT m.idMotor
+          FROM motores m
+          JOIN metricas me ON me.fkSensor = m.fkSensor
+         WHERE m.fkEndereco = en.idEndereco
+           AND m.statuss = 'Ativo'
+           AND me.dtLeitura >= NOW() - INTERVAL 24 HOUR
+         ORDER BY me.temperatura DESC LIMIT 1) AS motorMaisQuente
+FROM enderecos en;
+
+SELECT * FROM vw_kpi_total_motores;
+SELECT * FROM vw_kpi_motores_emergencia;
+SELECT * FROM vw_kpi_motores_aviso;
+SELECT * FROM vw_kpi_maior_temperatura;
